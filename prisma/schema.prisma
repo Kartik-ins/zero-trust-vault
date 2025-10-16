@@ -1,0 +1,60 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model for authentication and ownership
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  keys         UserKey[]
+  files        File[]
+}
+
+// Stores the public key for a user, used for key wrapping
+model UserKey {
+  id           String   @id @default(cuid())
+  userId       String
+  publicKeyJwk Json     // Storing the public key in JWK format
+  keyType      String   // e.g., "RSA"
+  algorithm    String   // e.g., "RSA-OAEP-256"
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Represents an encrypted file stored in Dropbox
+model File {
+  id                String      @id @default(cuid())
+  ownerId           String
+  dropboxPath       String      // The unique path to the file in Dropbox
+  encryptedMetadata Json        // Encrypted original filename, file type, etc.
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  owner             User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shares            FileShare[]
+}
+
+// Represents a share action, linking a file to another user
+model FileShare {
+  id               String    @id @default(cuid())
+  fileId           String
+  granteeUserId    String    // The user who receives the file
+  wrappedKeyBase64 String    // The file's AES key, wrapped with the grantee's public key
+  wrapAlgorithm    String    // The algorithm used for wrapping
+  createdAt        DateTime  @default(now())
+  expiresAt        DateTime?
+  file             File      @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  // Note: We don't add a direct relation to the grantee user to keep it simple,
+  // but you could add one if you needed to easily query shares by user.
+}
